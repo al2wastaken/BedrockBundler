@@ -68,6 +68,13 @@ tasks.processResources {
 tasks.shadowJar {
     if (withBetterModel) {
         from(betterModel.output)
+    } else {
+        // Easy to miss: the build passes and the jar works, it just never shows BetterModel models.
+        val jdk = JavaVersion.current().majorVersion
+        doFirst {
+            logger.warn("WARNING: building on JDK $jdk leaves BetterModel support out of the plugin jar. " +
+                    "Build releases on JDK 25 or newer.")
+        }
     }
     archiveBaseName.set("BedrockBundler")
     archiveClassifier.set("")

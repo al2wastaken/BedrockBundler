@@ -29,9 +29,9 @@ server**: there is no external conversion service and no manual pack work.
    Geyser-Spigot server the extension installs itself.
 4. While the server runs, BedrockBundler shows furniture (item displays) and BetterModel models to Bedrock players.
 
-Geyser registers custom items and blocks only when it starts, so **restart Geyser when items or blocks are added,
-removed or changed**. A conversion that changes only the resource pack (textures, models, icons, animations, fonts,
-GUI backgrounds) needs no restart: the extension swaps the new pack in while Geyser runs, and Bedrock players get it
+Geyser registers custom items, blocks and BetterModel entity models only when it starts, so **restart Geyser when
+items, blocks or BetterModel models are added, removed or changed** (new bones or animations count as a change). A
+conversion that changes only the resource pack (textures, item models, icons, fonts, GUI backgrounds) needs no restart: the extension swaps the new pack in while Geyser runs, and Bedrock players get it
 when they join or rejoin. `/bedrockbundler reload` and `status` say which of the two applies.
 
 ## Features
@@ -74,7 +74,7 @@ when they join or rejoin. `/bedrockbundler reload` and `status` say which of the
 - [x] Custom sounds: every `assets/<namespace>/sounds.json` event outside `minecraft` becomes a Bedrock sound
   definition under the name Geyser plays it with (`nexo:boom`), with volume, pitch, weight, streaming, attenuation
   and `"type": "event"` references. Sounds that replace vanilla ones are left to Geyser
-- [x] Resource pack updates without a Geyser restart, when only the pack changed (not the items or blocks)
+- [x] Resource pack updates without a Geyser restart, when only the pack changed (not the items, blocks or BetterModel models)
 - [x] Update check (Modrinth) and version checks for Nexo, ItemsAdder, Geyser and the extension
 
 ### Planned
@@ -172,7 +172,7 @@ Tested on Leaf 1.21.11 with Geyser-Spigot 2.12, Floodgate and ViaVersion, and on
      in `extensions/bedrockbundler/config.properties`.
    - `HTTP`: the plugin serves the bundle on `sync.http.port`. On the Geyser side, set `source=HTTP`,
      `url=http://<backend>:<port>/bedrockbundler/bundle` and `token=<sync.http.token>`.
-3. Restart Geyser after a conversion that adds, removes or changes items or blocks. Pack-only changes are pulled
+3. Restart Geyser after a conversion that adds, removes or changes items, blocks or BetterModel models. Pack-only changes are pulled
    while Geyser runs (every `hot-reload-seconds`).
 
 > [!TIP]

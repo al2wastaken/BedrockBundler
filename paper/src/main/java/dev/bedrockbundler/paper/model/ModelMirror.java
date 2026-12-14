@@ -124,7 +124,7 @@ public final class ModelMirror implements Listener {
             map.put(spec.id(), spec);
         }
         this.specs = map;
-        this.bundleHash = bundle.hash().substring(0, Math.min(12, bundle.hash().length()));
+        this.bundleHash = bundle.modelKey();
         plugin.getLogger().info("Bedrock models: " + map.size() + " converted");
     }
 

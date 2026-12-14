@@ -15,7 +15,7 @@ import java.io.UncheckedIOException;
  * repository, so the format is private and versioned by {@link #VERSION}.
  *
  * <pre>
- * ASSIGN  type=1  entityId:int  model:utf  bundleHash:utf  scale:float
+ * ASSIGN  type=1  entityId:int  model:utf  bundleHash:utf  scale:float   (bundleHash: {@code Bundle.modelKey()})
  * STATE   type=2  entityId:int  scale:float  count:short  { kind:byte  index:byte  value:int } * count
  * REMOVE  type=3  entityId:int
  * </pre>

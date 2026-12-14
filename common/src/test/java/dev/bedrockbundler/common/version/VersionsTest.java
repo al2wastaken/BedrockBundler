@@ -124,6 +124,18 @@ class VersionsTest {
     }
 
     @Test
+    void betterModelNeedsGeyser212() {
+        List<String> messages = Requirements.check(Map.of("BetterModel", "1.10.0", "Geyser-Spigot", "2.11.3"));
+        assertEquals(1, messages.size());
+        assertTrue(messages.get(0).startsWith("BetterModel models need Geyser 2.12.0 or newer"));
+
+        assertEquals(List.of(), Requirements.check(Map.of("BetterModel", "1.10.0", "Geyser-Spigot", "2.12.0-SNAPSHOT")));
+        assertEquals(List.of(), Requirements.check(Map.of("Geyser-Spigot", "2.11.3")), "no models, no message");
+        // Older than supported: only the general message, not a second one.
+        assertEquals(1, Requirements.check(Map.of("BetterModel", "1.10.0", "Geyser-Spigot", "2.10.1")).size());
+    }
+
+    @Test
     void untestedNewerLinesGetASofterNotice() {
         List<String> messages = Requirements.check(Map.of("ItemsAdder", "4.1.0"));
         assertEquals(1, messages.size());

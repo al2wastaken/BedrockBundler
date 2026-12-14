@@ -161,6 +161,36 @@ class PackUpdatesTest {
     }
 
     @Test
+    void replacedPacksStayDuringTheirGraceTime() throws IOException {
+        Path live = Files.createTempDirectory("live");
+        Path stray = Files.writeString(live.resolve("stray.mcpack"), "0"); // from an earlier run
+        Path a = Files.writeString(live.resolve("a.mcpack"), "1");
+        Path b = Files.writeString(live.resolve("b.mcpack"), "2");
+        Path c = Files.writeString(live.resolve("c.mcpack"), "3");
+        java.time.Instant t0 = java.time.Instant.parse("2026-12-14T12:00:00Z");
+        java.time.Duration grace = java.time.Duration.ofMinutes(10);
+        java.util.Map<Path, java.time.Instant> retired = new java.util.HashMap<>();
+        retired.put(a, t0);                // replaced by b
+        retired.put(b, t0.plusSeconds(30)); // replaced by c 30 s later: a must not go yet
+
+        assertTrue(PackUpdates.deleteLivePacks(live, c, retired, t0.plusSeconds(31), grace).isEmpty());
+        assertFalse(Files.exists(stray));
+        assertTrue(Files.exists(a), "a player who joined just before the swap may still download it");
+        assertTrue(Files.exists(b));
+        assertTrue(Files.exists(c));
+
+        PackUpdates.deleteLivePacks(live, c, retired, t0.plus(grace).plusSeconds(1), grace);
+        assertFalse(Files.exists(a));
+        assertTrue(Files.exists(b));
+        assertFalse(retired.containsKey(a));
+
+        PackUpdates.deleteLivePacks(live, c, retired, t0.plus(grace).plusSeconds(31), grace);
+        assertFalse(Files.exists(b));
+        assertTrue(Files.exists(c), "the pack being served is never deleted");
+        assertTrue(retired.isEmpty());
+    }
+
+    @Test
     void deletingFromAMissingFolderDoesNothing() throws IOException {
         Path missing = Files.createTempDirectory("live").resolve("missing");
         assertTrue(PackUpdates.deleteLivePacks(missing, null, null).isEmpty());

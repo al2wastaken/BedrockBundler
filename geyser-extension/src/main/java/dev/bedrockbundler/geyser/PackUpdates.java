@@ -10,8 +10,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -27,7 +30,7 @@ final class PackUpdates {
         NONE,
         /** Same items and blocks as at startup: swap the pack in for joining players. */
         SWAP_PACK,
-        /** Items or blocks differ from what Geyser registered: only a restart can load it. */
+        /** Items, blocks or entity models differ from what Geyser registered: only a restart can load it. */
         RESTART,
         /** Made by another BedrockBundler version: the plugin and extension must be updated together. */
         INCOMPATIBLE
@@ -96,6 +99,36 @@ final class PackUpdates {
                 }
                 try {
                     Files.deleteIfExists(file);
+                } catch (IOException e) {
+                    failed.add(file);
+                }
+            }
+        }
+        return failed;
+    }
+
+    /**
+     * Deletes swapped-in packs other than {@code keep}, except those taken out of service less than {@code grace} ago:
+     * players who joined just before a swap may still be downloading them. Packs with no entry in {@code retired}
+     * (left from an earlier run, half-copied files) go at once. Deleted files leave {@code retired}.
+     *
+     * @return files that could not be deleted
+     */
+    static List<Path> deleteLivePacks(Path liveFolder, Path keep, Map<Path, Instant> retired, Instant now, Duration grace)
+            throws IOException {
+        List<Path> failed = new ArrayList<>();
+        if (!Files.isDirectory(liveFolder)) {
+            return failed;
+        }
+        try (Stream<Path> files = Files.list(liveFolder)) {
+            for (Path file : files.toList()) {
+                Instant at = retired.get(file);
+                if (file.equals(keep) || (at != null && now.isBefore(at.plus(grace)))) {
+                    continue;
+                }
+                try {
+                    Files.deleteIfExists(file);
+                    retired.remove(file);
                 } catch (IOException e) {
                     failed.add(file);
                 }

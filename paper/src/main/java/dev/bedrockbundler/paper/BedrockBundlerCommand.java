@@ -72,7 +72,7 @@ final class BedrockBundlerCommand implements TabExecutor {
             sender.sendMessage("[BedrockBundler] Bedrock models mirrored now: " + plugin.modelCount());
         }
         if (service.restartRequired()) {
-            sender.sendMessage("[BedrockBundler] Items or blocks changed since Geyser started; restart Geyser to apply the new bundle.");
+            sender.sendMessage("[BedrockBundler] Items, blocks or BetterModel models changed since Geyser started; restart Geyser to apply the new bundle.");
         } else if (service.packOnlyUpdate()) {
             sender.sendMessage("[BedrockBundler] " + service.packOnlyNote());
         }

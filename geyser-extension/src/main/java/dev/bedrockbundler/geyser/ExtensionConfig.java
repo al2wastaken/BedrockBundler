@@ -40,9 +40,9 @@ record ExtensionConfig(Source source, String folder, String url, String token, i
             timeout-seconds=30
 
             # Resource pack updates without a Geyser restart. When a new conversion changes only the resource
-            # pack (textures, models, icons, animations, fonts) and not the items or blocks themselves, the new
+            # pack (textures, item models, icons, fonts) and not the items, blocks or entity models themselves, the new
             # pack is picked up while Geyser runs and sent to every Bedrock player who joins afterwards.
-            # New, removed or changed items and blocks still need a Geyser restart.
+            # New, removed or changed items, blocks and entity models still need a Geyser restart.
             # How often to look for a new bundle, in seconds; 0 turns this off.
             hot-reload-seconds=10
             # Bedrock clients only take packs when they join. true: players who are online when a new pack

@@ -133,6 +133,10 @@ public final class BedrockBundlerPlugin extends JavaPlugin {
                 installed.put(requirement.plugin(), plugin.getPluginMeta().getVersion());
             }
         }
+        Plugin models = getServer().getPluginManager().getPlugin(Requirements.MODELS_PLUGIN);
+        if (models != null) {
+            installed.put(Requirements.MODELS_PLUGIN, models.getPluginMeta().getVersion());
+        }
         for (String message : Requirements.check(installed)) {
             getLogger().warning(message);
         }

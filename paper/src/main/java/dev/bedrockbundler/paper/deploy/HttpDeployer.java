@@ -24,8 +24,11 @@ public final class HttpDeployer implements Deployer {
     private final HttpServer server;
     private final byte[] token;
     private final String address;
-    private volatile byte[] zip;
-    private volatile String hash = "";
+    /** Zip and hash of one bundle, swapped together so a client never gets the hash of one and the zip of another. */
+    private record Served(byte[] zip, String hash) {
+    }
+
+    private volatile Served served = new Served(null, "");
 
     public HttpDeployer(String bind, int port, String token) throws IOException {
         if (token == null || token.length() < 16) {
@@ -34,8 +37,14 @@ public final class HttpDeployer implements Deployer {
         this.token = ("Bearer " + token).getBytes(StandardCharsets.UTF_8);
         this.server = HttpServer.create(new InetSocketAddress(bind, port), 0);
         this.address = bind + ":" + port;
-        server.createContext(BUNDLE_PATH, exchange -> respond(exchange, zip, "application/zip"));
-        server.createContext(HASH_PATH, exchange -> respond(exchange, hash.getBytes(StandardCharsets.UTF_8), "text/plain"));
+        server.createContext(BUNDLE_PATH, exchange -> {
+            Served current = served;
+            respond(exchange, current.zip(), current.hash(), "application/zip");
+        });
+        server.createContext(HASH_PATH, exchange -> {
+            Served current = served;
+            respond(exchange, current.hash().getBytes(StandardCharsets.UTF_8), current.hash(), "text/plain");
+        });
         server.setExecutor(Executors.newSingleThreadExecutor(runnable -> {
             Thread thread = new Thread(runnable, "BedrockBundler-HTTP");
             thread.setDaemon(true);
@@ -52,11 +61,10 @@ public final class HttpDeployer implements Deployer {
     @Override
     public void deploy(Path bundleDirectory) throws IOException {
         Bundle bundle = Bundle.read(bundleDirectory);
-        zip = Bundle.zip(bundleDirectory);
-        hash = bundle == null ? "" : bundle.hash();
+        served = new Served(Bundle.zip(bundleDirectory), bundle == null ? "" : bundle.hash());
     }
 
-    private void respond(HttpExchange exchange, byte[] body, String contentType) throws IOException {
+    private void respond(HttpExchange exchange, byte[] body, String hash, String contentType) throws IOException {
         try (exchange) {
             String auth = exchange.getRequestHeaders().getFirst("Authorization");
             if (auth == null || !MessageDigest.isEqual(auth.getBytes(StandardCharsets.UTF_8), token)) {

@@ -263,6 +263,25 @@ class ConverterTest {
     }
 
     @Test
+    void cutOffDownloadKeepsThePreviousBundle() throws IOException {
+        Path dir = Files.createTempDirectory("bundle-cut");
+        result.bundle().write(dir, result.mcpack(), result.mappings(), result.blockMappings());
+        byte[] oldPack = Files.readAllBytes(dir.resolve(Bundle.PACK_FILE));
+
+        // A stream that ends after the pack entry, before bundle.json.
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(out)) {
+            zip.putNextEntry(new java.util.zip.ZipEntry(Bundle.PACK_FILE));
+            zip.write(new byte[] {1, 2, 3});
+            zip.closeEntry();
+        }
+        assertThrows(IOException.class, () -> Bundle.unzip(new ByteArrayInputStream(out.toByteArray()), dir));
+        assertArrayEquals(oldPack, Files.readAllBytes(dir.resolve(Bundle.PACK_FILE)));
+        assertFalse(Files.exists(dir.resolve(Bundle.PACK_FILE + ".tmp")));
+        assertEquals(result.bundle().hash(), Bundle.read(dir).hash());
+    }
+
+    @Test
     void pluginVersionTravelsWithTheBundle() throws IOException {
         Path dir = Files.createTempDirectory("bundle");
         result.bundle().write(dir, result.mcpack(), result.mappings(), result.blockMappings());
@@ -317,5 +336,27 @@ class ConverterTest {
                 List.of("body"), List.of(), List.of(), 1f, 1f);
         String withModel = Bundle.registryHash(Converter.CONVERTER_VERSION, bundle.items(), bundle.blocks(), List.of(model));
         assertNotEquals(bundle.registryHash(), withModel);
+    }
+
+    @Test
+    void modelKeyFollowsTheRegistryNotThePack() {
+        Bundle bundle = result.bundle();
+        // A pack-only change (swapped in without a restart) must keep model assignments valid.
+        Bundle packOnly = new Bundle(bundle.formatVersion(), bundle.converterVersion(), "other", bundle.items(),
+                bundle.blocks(), bundle.models(), bundle.registryHash());
+        assertEquals(bundle.modelKey(), packOnly.modelKey());
+        assertEquals(12, bundle.modelKey().length());
+
+        var model = new dev.bedrockbundler.common.model.ModelSpec("bedrockbundler:pet", "bedrockbundler:pet",
+                List.of("body"), List.of(), List.of(), 1f, 1f);
+        Bundle newModel = new Bundle(bundle.formatVersion(), bundle.converterVersion(), "other", bundle.items(),
+                bundle.blocks(), List.of(model),
+                Bundle.registryHash(bundle.converterVersion(), bundle.items(), bundle.blocks(), List.of(model)));
+        assertNotEquals(bundle.modelKey(), newModel.modelKey());
+
+        // Bundles from before the registry hash fall back to their own hash.
+        Bundle legacy = new Bundle(bundle.formatVersion(), bundle.converterVersion(), bundle.hash(), bundle.items(),
+                bundle.blocks(), null);
+        assertEquals(bundle.hash().substring(0, 12), legacy.modelKey());
     }
 }

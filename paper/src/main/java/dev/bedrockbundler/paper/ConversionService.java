@@ -111,7 +111,7 @@ final class ConversionService {
         return deployer;
     }
 
-    /** Geyser needs a restart: the newest bundle adds, removes or changes items or blocks Geyser registered. */
+    /** Geyser needs a restart: the newest bundle adds, removes or changes items, blocks or models Geyser registered. */
     boolean restartRequired() {
         Bundle current = current();
         return current != null && changed(current) && !current.sameRegistry(startupBundle);
@@ -238,7 +238,7 @@ final class ConversionService {
                 message(sender, skippedBlocks.size() + " entity-based blocks are not converted yet (furniture support comes later).");
             }
             if (restartRequired()) {
-                message(sender, "Items or blocks changed: restart Geyser (or the server running it) so Bedrock players get the new content.");
+                message(sender, "Items, blocks or BetterModel models changed: restart Geyser (or the server running it) so Bedrock players get the new content.");
             } else if (packOnlyUpdate()) {
                 message(sender, packOnlyNote());
             }

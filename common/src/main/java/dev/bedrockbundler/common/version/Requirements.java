@@ -20,6 +20,10 @@ public final class Requirements {
             new Requirement("ItemsAdder", "4.0.0", "4.0"),
             new Requirement("Geyser-Spigot", "2.11.0", null));
 
+    /** Entity models and dyeable items use Geyser's custom entity and item APIs, new in 2.12. */
+    public static final String MODELS_PLUGIN = "BetterModel";
+    public static final String MODELS_GEYSER = "2.12.0";
+
     private Requirements() {
     }
 
@@ -44,6 +48,15 @@ public final class Requirements {
                 messages.add(requirement.plugin() + " " + version + " is newer than the tested " + requirement.tested()
                         + ".x. It may work; report problems on GitHub.");
             }
+        }
+        // Only between the supported minimum and 2.12: older Geysers already got the message above. Numbers only, so
+        // 2.12.0-SNAPSHOT builds (which have the API) count as 2.12.
+        String geyser = installed.get("Geyser-Spigot");
+        Versions.Version geyserVersion = Versions.parse(geyser);
+        if (installed.containsKey(MODELS_PLUGIN) && geyserVersion != null && Versions.atLeast(geyser, "2.11.0")
+                && new Versions.Version(geyserVersion.numbers(), "").compareTo(Versions.parse(MODELS_GEYSER)) < 0) {
+            messages.add(MODELS_PLUGIN + " models need Geyser " + MODELS_GEYSER + " or newer (installed: Geyser-Spigot "
+                    + geyser + "). Bedrock players will not see them until Geyser is updated.");
         }
         return messages;
     }

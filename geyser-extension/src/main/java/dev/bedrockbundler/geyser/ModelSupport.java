@@ -125,8 +125,8 @@ final class ModelSupport {
                 if (!assign.bundleHash().equals(shortHash())) {
                     if (!mismatchLogged) {
                         mismatchLogged = true;
-                        logger.warning("The server converted its models after this Geyser started (bundle "
-                                + assign.bundleHash() + " vs " + shortHash() + "); models stay invisible until Geyser restarts.");
+                        logger.warning("The server's models changed after this Geyser started (" + assign.bundleHash()
+                                + " vs " + shortHash() + "); models stay invisible until Geyser restarts.");
                     }
                     return;
                 }
@@ -172,7 +172,7 @@ final class ModelSupport {
     }
 
     private String shortHash() {
-        return bundle.hash().substring(0, Math.min(12, bundle.hash().length()));
+        return bundle.modelKey();
     }
 
     // ------------------------------------------------------------------ spawning

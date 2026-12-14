@@ -42,11 +42,13 @@ import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -81,7 +83,14 @@ public final class BedrockBundlerExtension implements Extension {
     private volatile String lastError;
     /** Bundle hash whose pack each Bedrock session received, to reconnect only those with an older one. */
     private final Map<GeyserConnection, String> sessionPacks = Collections.synchronizedMap(new WeakHashMap<>());
+    /** Swapped-in packs no longer served, with the time they were replaced; deleted once no join can still fetch them. */
+    private final Map<Path, Instant> retiredPacks = new ConcurrentHashMap<>();
+    /** How long a replaced pack stays for players who joined just before the swap and are still downloading it. */
+    private static final Duration RETIRED_PACK_GRACE = Duration.ofMinutes(10);
     private ScheduledExecutorService poller;
+    /** Shared by every download and hash check; a new client per poll would leave a selector thread behind each time. */
+    private HttpClient http;
+    private int httpTimeoutSeconds;
 
     /** Where the plugin (or a sync) delivers new bundles; may change while Geyser runs. */
     private Path bundleFolder() {
@@ -184,7 +193,7 @@ public final class BedrockBundlerExtension implements Extension {
         if (config.url().isEmpty()) {
             throw new IOException("'url' is not set in config.properties");
         }
-        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(config.timeoutSeconds())).build();
+        HttpClient client = httpClient(config);
         HttpRequest request = HttpRequest.newBuilder(URI.create(config.url()))
                 .timeout(Duration.ofSeconds(config.timeoutSeconds()))
                 .header("Authorization", "Bearer " + config.token())
@@ -406,14 +415,22 @@ public final class BedrockBundlerExtension implements Extension {
         startPoller();
     }
 
+    /** {@code /geyser reload}: reads config.properties again, so poll and reconnect settings apply without a restart. */
     @Subscribe
     public void onPostReload(GeyserPostReloadEvent event) {
+        try {
+            config = ExtensionConfig.load(dataFolder());
+        } catch (IOException | RuntimeException e) {
+            logger().warning("Could not reload config.properties, keeping the previous settings: " + e.getMessage());
+        }
+        stopPoller();
         startPoller();
     }
 
     @Subscribe
     public void onShutdown(GeyserShutdownEvent event) {
         stopPoller();
+        closeHttpClient();
     }
 
     private synchronized void startPoller() {
@@ -450,6 +467,10 @@ public final class BedrockBundlerExtension implements Extension {
             lastError = null;
             PackUpdates.Action action = PackUpdates.decide(bundle, next, handledHash);
             if (action == PackUpdates.Action.NONE) {
+                LivePack current = live;
+                if (current != null && !retiredPacks.isEmpty()) {
+                    deleteRetiredPacks(current.file()); // packs whose grace time ran out since the last swap
+                }
                 return;
             }
             String id = next.hash().substring(0, 12);
@@ -461,7 +482,7 @@ public final class BedrockBundlerExtension implements Extension {
             }
             if (action == PackUpdates.Action.RESTART) {
                 handledHash = next.hash();
-                logger().warning("New BedrockBundler bundle " + id + " adds, removes or changes items or blocks; "
+                logger().warning("New BedrockBundler bundle " + id + " adds, removes or changes items, blocks or models; "
                         + "restart Geyser to load it. Bedrock players keep the current content until then.");
                 return;
             }
@@ -473,7 +494,11 @@ public final class BedrockBundlerExtension implements Extension {
             LivePack previous = live;
             live = new LivePack(next, pack, file);
             handledHash = next.hash();
-            deleteLivePacks(file, previous == null ? null : previous.file());
+            if (previous != null && !previous.file().equals(file)) {
+                retiredPacks.put(previous.file(), Instant.now());
+            }
+            retiredPacks.remove(file);
+            deleteRetiredPacks(file);
             logger().info("Swapped in the resource pack of BedrockBundler bundle " + id + " without a restart. "
                     + "Bedrock players get it when they join"
                     + (config.reconnectPlayers() ? "; online players are reconnected." : " or rejoin."));
@@ -532,6 +557,22 @@ public final class BedrockBundlerExtension implements Extension {
         }
     }
 
+    private synchronized HttpClient httpClient(ExtensionConfig config) {
+        if (http == null || httpTimeoutSeconds != config.timeoutSeconds()) {
+            closeHttpClient();
+            httpTimeoutSeconds = config.timeoutSeconds();
+            http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(httpTimeoutSeconds)).build();
+        }
+        return http;
+    }
+
+    private synchronized void closeHttpClient() {
+        if (http != null) {
+            http.close();
+            http = null;
+        }
+    }
+
     private String localHash() throws IOException {
         Bundle local = Bundle.read(bundleFolder());
         return local == null ? null : local.hash();
@@ -541,7 +582,7 @@ public final class BedrockBundlerExtension implements Extension {
         if (config.url().isEmpty()) {
             throw new IOException("'url' is not set in config.properties");
         }
-        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(config.timeoutSeconds())).build();
+        HttpClient client = httpClient(config);
         HttpRequest request = HttpRequest.newBuilder(URI.create(config.hashUrl()))
                 .timeout(Duration.ofSeconds(config.timeoutSeconds()))
                 .header("Authorization", "Bearer " + config.token())
@@ -552,6 +593,17 @@ public final class BedrockBundlerExtension implements Extension {
             throw new IOException("HTTP " + response.statusCode() + " from " + config.hashUrl());
         }
         return response.body().trim();
+    }
+
+    /** Deletes replaced packs whose grace time is over; failures are only logged. */
+    private void deleteRetiredPacks(Path keep) {
+        try {
+            for (Path file : PackUpdates.deleteLivePacks(liveFolder(), keep, retiredPacks, Instant.now(), RETIRED_PACK_GRACE)) {
+                logger().debug("Could not delete old pack " + file);
+            }
+        } catch (IOException e) {
+            logger().debug("Could not clean " + liveFolder() + ": " + e.getMessage());
+        }
     }
 
     /** Deletes swapped-in packs other than {@code keep} and {@code previous}; failures are only logged. */

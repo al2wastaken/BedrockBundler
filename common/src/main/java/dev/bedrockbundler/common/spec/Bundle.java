@@ -84,6 +84,16 @@ public record Bundle(int formatVersion, int converterVersion, String hash, List<
         }
     }
 
+    /**
+     * Short key that tells whether a model assignment from the plugin fits the models Geyser registered: the registry
+     * hash, which only changes with the item, block and model definitions. A bundle that changed only its pack (swapped
+     * in without a restart) keeps the key, so its models still show. Bundles without a registry hash use their hash.
+     */
+    public String modelKey() {
+        String key = registryHash != null ? registryHash : hash;
+        return key == null ? "" : key.substring(0, Math.min(12, key.length()));
+    }
+
     /** True when {@code other} changes only the resource pack relative to this bundle (no Geyser restart needed). */
     public boolean sameRegistry(Bundle other) {
         return other != null && registryHash != null && registryHash.equals(other.registryHash());
@@ -167,6 +177,14 @@ public record Bundle(int formatVersion, int converterVersion, String hash, List<
                 Path target = directory.resolve(name + ".tmp");
                 Files.copy(zip, target, StandardCopyOption.REPLACE_EXISTING);
             }
+        }
+        // A stream cut off between two entries ends without an error. The spec comes last in the zip, so without it the
+        // download is incomplete: keep the previous bundle whole instead of mixing new files with its spec.
+        if (!Files.isRegularFile(directory.resolve(SPEC_FILE + ".tmp"))) {
+            for (String name : FILES) {
+                Files.deleteIfExists(directory.resolve(name + ".tmp"));
+            }
+            throw new IOException("Incomplete bundle download: no " + SPEC_FILE);
         }
         // Move the spec last so a half-written bundle is never picked up.
         for (String name : FILES) {

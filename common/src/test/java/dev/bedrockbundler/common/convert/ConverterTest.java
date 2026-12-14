@@ -258,5 +258,50 @@ class ConverterTest {
         assertEquals(result.bundle().hash(), read.hash());
         assertEquals(result.bundle().items(), read.items());
         assertArrayEquals(result.mcpack(), Files.readAllBytes(copy.resolve(Bundle.PACK_FILE)));
+        assertEquals(result.bundle().registryHash(), read.registryHash());
+        assertNull(Bundle.readPluginVersion(copy), "bundles from plugins without a version file have none");
+    }
+
+    @Test
+    void pluginVersionTravelsWithTheBundle() throws IOException {
+        Path dir = Files.createTempDirectory("bundle");
+        result.bundle().write(dir, result.mcpack(), result.mappings(), result.blockMappings());
+        Bundle.writePluginVersion(dir, "0.2.1");
+        Bundle.writePluginVersion(dir, "0.2.1"); // unchanged: no rewrite
+
+        Path unzipped = Files.createTempDirectory("bundle-http");
+        Bundle.unzip(new ByteArrayInputStream(Bundle.zip(dir)), unzipped);
+        assertEquals("0.2.1", Bundle.readPluginVersion(unzipped));
+
+        Path copied = Files.createTempDirectory("bundle-folder");
+        Bundle.copy(dir, copied);
+        assertEquals("0.2.1", Bundle.readPluginVersion(copied));
+
+        Bundle.writePluginVersion(dir, "0.2.2");
+        Bundle.copy(dir, copied);
+        assertEquals("0.2.2", Bundle.readPluginVersion(copied));
+    }
+
+    @Test
+    void registryHashCoversItemsAndBlocksOnly() {
+        Bundle bundle = result.bundle();
+        assertEquals(Bundle.registryHash(Converter.CONVERTER_VERSION, bundle.items(), bundle.blocks()), bundle.registryHash());
+
+        // A new pack (other content hash) with the same definitions can be swapped in without a Geyser restart.
+        Bundle packOnly = new Bundle(bundle.formatVersion(), bundle.converterVersion(), "other", bundle.items(),
+                bundle.blocks(), bundle.registryHash());
+        assertTrue(bundle.sameRegistry(packOnly));
+
+        // One item less changes what Geyser registers.
+        List<ItemSpec> fewer = bundle.items().subList(1, bundle.items().size());
+        Bundle registryChange = new Bundle(bundle.formatVersion(), bundle.converterVersion(), "other", fewer,
+                bundle.blocks(), Bundle.registryHash(bundle.converterVersion(), fewer, bundle.blocks()));
+        assertFalse(bundle.sameRegistry(registryChange));
+
+        // Bundles from before the registry hash existed always need a restart.
+        Bundle legacy = new Bundle(bundle.formatVersion(), bundle.converterVersion(), bundle.hash(), bundle.items(),
+                bundle.blocks(), null);
+        assertFalse(legacy.sameRegistry(bundle));
+        assertFalse(bundle.sameRegistry(legacy));
     }
 }

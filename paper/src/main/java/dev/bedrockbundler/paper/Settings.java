@@ -18,7 +18,8 @@ record Settings(
         String syncFolder,
         String httpBind,
         int httpPort,
-        String httpToken
+        String httpToken,
+        boolean updateCheck
 ) {
 
     enum SyncType {
@@ -46,6 +47,7 @@ record Settings(
                 config.getString("sync.folder", ""),
                 config.getString("sync.http.bind", "0.0.0.0"),
                 config.getInt("sync.http.port", 8765),
-                config.getString("sync.http.token", ""));
+                config.getString("sync.http.token", ""),
+                config.getBoolean("update-check", true));
     }
 }

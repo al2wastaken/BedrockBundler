@@ -41,8 +41,8 @@ final class ConversionService {
         thread.setDaemon(true);
         return thread;
     });
-    /** Hash of the bundle that existed at startup, i.e. what Geyser most likely loaded. */
-    private final String startupHash;
+    /** The bundle that existed at startup, i.e. what Geyser most likely loaded its items and blocks from. */
+    private final Bundle startupBundle;
     private volatile Status status;
 
     ConversionService(BedrockBundlerPlugin plugin, Deployer deployer, ConversionContext.Options options, String packName) {
@@ -51,7 +51,7 @@ final class ConversionService {
         this.deployer = deployer;
         this.options = options;
         this.packName = packName;
-        this.startupHash = currentHash();
+        this.startupBundle = current();
     }
 
     Path bundleFolder() {
@@ -66,18 +66,46 @@ final class ConversionService {
         return deployer;
     }
 
+    /** Geyser needs a restart: the newest bundle adds, removes or changes items or blocks Geyser registered. */
     boolean restartRequired() {
-        String current = currentHash();
-        return current != null && !current.equals(startupHash);
+        Bundle current = current();
+        return current != null && changed(current) && !current.sameRegistry(startupBundle);
     }
 
-    private String currentHash() {
+    /**
+     * The newest bundle changes only the resource pack. The Geyser extension swaps it in without a restart and sends it
+     * to Bedrock players when they (re)join.
+     */
+    boolean packOnlyUpdate() {
+        Bundle current = current();
+        return current != null && changed(current) && current.sameRegistry(startupBundle);
+    }
+
+    /** What happens to a pack-only update, which depends on whether a Geyser extension receives bundles. */
+    String packOnlyNote() {
+        return deployer.reachesGeyser()
+                ? "Only the resource pack changed: Geyser picks it up without a restart (extension setting "
+                        + "hot-reload-seconds) and Bedrock players get it when they rejoin."
+                : "Only the resource pack changed. Sync is off, so copy the new pack from " + bundleFolder
+                        + " to Geyser yourself.";
+    }
+
+    private boolean changed(Bundle current) {
+        return startupBundle == null || !current.hash().equals(startupBundle.hash());
+    }
+
+    private Bundle current() {
         try {
-            Bundle bundle = Bundle.read(bundleFolder);
-            return bundle == null ? null : bundle.hash();
+            return Bundle.read(bundleFolder);
         } catch (IOException | RuntimeException e) {
             return null;
         }
+    }
+
+    /** Delivers bundle/, stamped with this plugin's version so the extension can tell when they differ. */
+    private void deploy() throws IOException {
+        Bundle.writePluginVersion(bundleFolder, plugin.getPluginMeta().getVersion());
+        deployer.deploy(bundleFolder);
     }
 
     /** Re-deploys the bundle from the last run, so remote targets have it right after startup. */
@@ -94,7 +122,7 @@ final class ConversionService {
                             + "it is regenerated once the content plugin has loaded.");
                     return;
                 }
-                deployer.deploy(bundleFolder);
+                deploy();
             } catch (IOException e) {
                 plugin.getLogger().log(Level.WARNING, "Could not deploy existing bundle to " + deployer.describe(), e);
             }
@@ -134,7 +162,7 @@ final class ConversionService {
             Bundle existing = Bundle.read(bundleFolder);
             if (!force && existing != null && hash.equals(existing.hash())
                     && existing.converterVersion() == Converter.CONVERTER_VERSION) {
-                deployer.deploy(bundleFolder);
+                deploy();
                 Bundle bundle = existing;
                 status = new Status(Instant.now(), hash, bundle.items().size(), bundle.blocks().size(),
                         skippedBlocks.size(), 0, false);
@@ -146,7 +174,7 @@ final class ConversionService {
             Converter.Result result = Converter.convert(input, options, packName);
             result.bundle().write(bundleFolder, result.mcpack(), result.mappings(), result.blockMappings());
             writeWarnings(result.warnings(), skippedBlocks);
-            deployer.deploy(bundleFolder);
+            deploy();
 
             status = new Status(Instant.now(), hash, result.bundle().items().size(), result.bundle().blocks().size(),
                     skippedBlocks.size(), result.warnings().size(), true);
@@ -157,7 +185,9 @@ final class ConversionService {
                 message(sender, skippedBlocks.size() + " entity-based blocks are not converted yet (furniture support comes later).");
             }
             if (restartRequired()) {
-                message(sender, "Restart Geyser (or the server running it) so Bedrock players get the new content.");
+                message(sender, "Items or blocks changed: restart Geyser (or the server running it) so Bedrock players get the new content.");
+            } else if (packOnlyUpdate()) {
+                message(sender, packOnlyNote());
             }
         } catch (IOException | RuntimeException e) {
             plugin.getLogger().log(Level.SEVERE, "Bedrock conversion failed", e);

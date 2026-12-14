@@ -3,6 +3,10 @@
 # Which content plugin to convert: AUTO (Nexo if installed, else ItemsAdder), NEXO or ITEMSADDER.
 source: AUTO
 
+# Check Modrinth for a newer BedrockBundler release at startup and every 12 hours, and tell the console and
+# admins (bedrockbundler.admin) who join. Only the plugin's version is sent.
+update-check: true
+
 # Convert automatically whenever the content plugin builds its resource pack (Nexo: on start and /nexo reload;
 # ItemsAdder: /iazip, /iareload).
 auto-convert: true

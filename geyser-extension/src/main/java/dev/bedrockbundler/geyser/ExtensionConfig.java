@@ -9,7 +9,8 @@ import java.util.Locale;
 import java.util.Properties;
 
 /** {@code extensions/bedrockbundler/config.properties}. */
-record ExtensionConfig(Source source, String folder, String url, String token, int timeoutSeconds) {
+record ExtensionConfig(Source source, String folder, String url, String token, int timeoutSeconds,
+                       int hotReloadSeconds, boolean reconnectPlayers, int reconnectDelaySeconds) {
 
     enum Source {
         /** The BedrockBundler Paper plugin on this server writes the bundle into ./bundle. */
@@ -37,6 +38,18 @@ record ExtensionConfig(Source source, String folder, String url, String token, i
             # HTTP: the value of sync.http.token in the plugin's config.yml
             token=
             timeout-seconds=30
+
+            # Resource pack updates without a Geyser restart. When a new conversion changes only the resource
+            # pack (textures, models, icons, animations, fonts) and not the items or blocks themselves, the new
+            # pack is picked up while Geyser runs and sent to every Bedrock player who joins afterwards.
+            # New, removed or changed items and blocks still need a Geyser restart.
+            # How often to look for a new bundle, in seconds; 0 turns this off.
+            hot-reload-seconds=10
+            # Bedrock clients only take packs when they join. true: players who are online when a new pack
+            # arrives are reconnected to the same address (a short loading screen) so they get it right away.
+            reconnect-players=false
+            # Seconds between the chat notice and the reconnect.
+            reconnect-delay-seconds=5
             """;
 
     static ExtensionConfig load(Path dataFolder) throws IOException {
@@ -61,16 +74,28 @@ record ExtensionConfig(Source source, String folder, String url, String token, i
         } catch (IllegalArgumentException e) {
             source = Source.LOCAL;
         }
-        int timeout;
-        try {
-            timeout = Integer.parseInt(properties.getProperty("timeout-seconds", "30").trim());
-        } catch (NumberFormatException e) {
-            timeout = 30;
-        }
         return new ExtensionConfig(source,
                 properties.getProperty("folder", "").trim(),
                 properties.getProperty("url", "").trim(),
                 properties.getProperty("token", "").trim(),
-                timeout);
+                integer(properties, "timeout-seconds", 30),
+                Math.max(0, integer(properties, "hot-reload-seconds", 10)),
+                Boolean.parseBoolean(properties.getProperty("reconnect-players", "false").trim()),
+                Math.max(0, integer(properties, "reconnect-delay-seconds", 5)));
+    }
+
+    private static int integer(Properties properties, String key, int fallback) {
+        try {
+            return Integer.parseInt(properties.getProperty(key, String.valueOf(fallback)).trim());
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    /** The plugin's hash endpoint next to the bundle URL ({@code .../bedrockbundler/bundle} → {@code .../hash}). */
+    String hashUrl() {
+        String base = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+        int slash = base.lastIndexOf('/');
+        return slash < 0 ? base : base.substring(0, slash) + "/hash";
     }
 }

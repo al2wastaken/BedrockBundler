@@ -11,6 +11,11 @@ public interface Deployer {
 
     void deploy(Path bundleDirectory) throws IOException;
 
+    /** False when bundles stay on this server (sync off): no Geyser extension receives them. */
+    default boolean reachesGeyser() {
+        return true;
+    }
+
     default void close() {
     }
 }

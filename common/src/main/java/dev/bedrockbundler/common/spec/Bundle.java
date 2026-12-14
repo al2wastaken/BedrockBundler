@@ -9,6 +9,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -23,16 +26,67 @@ import java.util.zip.ZipOutputStream;
  *   BedrockBundler.mcpack    Bedrock resource pack
  *   geyser_mappings.json   the same items as Geyser v2 JSON mappings (for servers without the extension)
  *   geyser_block_mappings.json  the same blocks as Geyser format 1 JSON block mappings
+ *   plugin-version.txt     version of the BedrockBundler plugin that delivered it, checked by the extension
  * </pre>
  */
-public record Bundle(int formatVersion, int converterVersion, String hash, List<ItemSpec> items, List<BlockSpec> blocks) {
+public record Bundle(int formatVersion, int converterVersion, String hash, List<ItemSpec> items, List<BlockSpec> blocks,
+                     String registryHash) {
 
     public static final int FORMAT_VERSION = 1;
     public static final String SPEC_FILE = "bundle.json";
     public static final String PACK_FILE = "BedrockBundler.mcpack";
     public static final String MAPPINGS_FILE = "geyser_mappings.json";
     public static final String BLOCK_MAPPINGS_FILE = "geyser_block_mappings.json";
-    private static final List<String> FILES = List.of(PACK_FILE, MAPPINGS_FILE, BLOCK_MAPPINGS_FILE, SPEC_FILE);
+    /**
+     * Written on every delivery, not only on conversion: an updated plugin may deliver an unchanged bundle, and the
+     * extension should still see the plugin's new version.
+     */
+    public static final String PLUGIN_VERSION_FILE = "plugin-version.txt";
+    private static final List<String> FILES = List.of(PACK_FILE, MAPPINGS_FILE, BLOCK_MAPPINGS_FILE, PLUGIN_VERSION_FILE,
+            SPEC_FILE);
+
+    /**
+     * Hash of what Geyser keeps in its registries: the item and block definitions. Geyser builds those only at startup,
+     * so a new bundle with the same registry hash differs in its resource pack alone and can be served without a
+     * restart. Bundles written before this field existed have none and always need a restart.
+     */
+    public static String registryHash(int converterVersion, List<ItemSpec> items, List<BlockSpec> blocks) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            digest.update((converterVersion + "|" + Json.GSON.toJson(items) + "|" + Json.GSON.toJson(blocks))
+                    .getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** True when {@code other} changes only the resource pack relative to this bundle (no Geyser restart needed). */
+    public boolean sameRegistry(Bundle other) {
+        return other != null && registryHash != null && registryHash.equals(other.registryHash());
+    }
+
+    /** Records which plugin version delivers the bundle in {@code directory}. */
+    public static void writePluginVersion(Path directory, String version) throws IOException {
+        Files.createDirectories(directory);
+        Path file = directory.resolve(PLUGIN_VERSION_FILE);
+        if (Files.isRegularFile(file) && Files.readString(file, StandardCharsets.UTF_8).trim().equals(version)) {
+            return;
+        }
+        Path tmp = directory.resolve(PLUGIN_VERSION_FILE + ".tmp");
+        Files.writeString(tmp, version, StandardCharsets.UTF_8);
+        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    /** The plugin version that delivered the bundle in {@code directory}, or null for older plugins. */
+    public static String readPluginVersion(Path directory) throws IOException {
+        Path file = directory.resolve(PLUGIN_VERSION_FILE);
+        if (!Files.isRegularFile(file)) {
+            return null;
+        }
+        String version = Files.readString(file, StandardCharsets.UTF_8).trim();
+        return version.isEmpty() ? null : version;
+    }
 
     public static Bundle read(Path directory) throws IOException {
         Path spec = directory.resolve(SPEC_FILE);

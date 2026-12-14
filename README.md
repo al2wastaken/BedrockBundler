@@ -28,7 +28,10 @@ server**: there is no external conversion service and no manual pack work.
    Geyser-Spigot server the extension installs itself.
 4. While the server runs, BedrockBundler shows furniture (item displays) to Bedrock players.
 
-Geyser only loads custom content when it starts, so **restart after each conversion**.
+Geyser registers custom items and blocks only when it starts, so **restart Geyser when items or blocks are added,
+removed or changed**. A conversion that changes only the resource pack (textures, models, icons, animations, fonts,
+GUI backgrounds) needs no restart: the extension swaps the new pack in while Geyser runs, and Bedrock players get it
+when they join or rejoin. `/bedrockbundler reload` and `status` say which of the two applies.
 
 ## Features
 
@@ -54,10 +57,14 @@ Geyser only loads custom content when it starts, so **restart after each convers
 - [x] Folia and Folia forks (Canvas): region-safe furniture mirrors and scheduling
 - [x] Offline converter (`BedrockBundler-cli.jar`) for a Nexo folder, without a running server
 - [x] Skips unchanged conversions; warnings are written to `plugins/BedrockBundler/warnings.txt`
+- [x] Custom sounds: every `assets/<namespace>/sounds.json` event outside `minecraft` becomes a Bedrock sound
+  definition under the name Geyser plays it with (`nexo:boom`), with volume, pitch, weight, streaming, attenuation
+  and `"type": "event"` references. Sounds that replace vanilla ones are left to Geyser
+- [x] Resource pack updates without a Geyser restart, when only the pack changed (not the items or blocks)
+- [x] Update check (Modrinth) and version checks for Nexo, ItemsAdder, Geyser and the extension
 
 ### Planned
 
-- [ ] Custom sounds
 - [ ] ItemsAdder custom entities (mobs)
 - [ ] GUI backgrounds on the pocket (touch) UI layout
 - [ ] Furniture types other than `item_display` (armor stands, item frames)
@@ -135,7 +142,8 @@ Tested on Leaf 1.21.11 with Geyser-Spigot 2.12, Floodgate and ViaVersion, and on
      in `extensions/bedrockbundler/config.properties`.
    - `HTTP`: the plugin serves the bundle on `sync.http.port`. On the Geyser side, set `source=HTTP`,
      `url=http://<backend>:<port>/bedrockbundler/bundle` and `token=<sync.http.token>`.
-3. Restart Geyser after each conversion.
+3. Restart Geyser after a conversion that adds, removes or changes items or blocks. Pack-only changes are pulled
+   while Geyser runs (every `hot-reload-seconds`).
 
 > [!TIP]
 > If your server runs with a Turkish system language, start Java with `-Duser.language=en -Duser.country=US`.
@@ -176,6 +184,7 @@ Geyser without the BedrockBundler extension. With both, Geyser registers every i
 | Key | Default | Meaning |
 |---|---|---|
 | `source` | `AUTO` | `AUTO` (Nexo if installed, else ItemsAdder), `NEXO` or `ITEMSADDER` |
+| `update-check` | `true` | Check Modrinth for a newer release at startup and every 12 hours; the console and admins who join are told. Only the plugin's version is sent |
 | `auto-convert` | `true` | Convert whenever the content plugin builds its pack |
 | `pack-name` | `BedrockBundler` | Name of the Bedrock pack; changing it makes players download it again |
 | `icon-size` | `64` | Size of rendered icons for 3D items |
@@ -185,6 +194,26 @@ Geyser without the BedrockBundler extension. With both, Geyser registers every i
 | `furniture.enabled` | `true` | Show furniture to Bedrock players |
 | `furniture.yaw-offset` / `y-offset` | `0` | Fine-tuning if furniture looks turned or shifted |
 | `sync.type` | `AUTO` | `AUTO`, `LOCAL`, `FOLDER`, `HTTP` or `OFF` |
+
+Geyser extension, `extensions/bedrockbundler/config.properties` (on Geyser-Spigot: `plugins/Geyser-Spigot/extensions/bedrockbundler/`):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `source` | `LOCAL` | Where the bundle comes from: `LOCAL`, `FOLDER` or `HTTP` (see the installation steps) |
+| `folder` / `url` / `token` | | Settings for `FOLDER` and `HTTP` sync |
+| `hot-reload-seconds` | `10` | How often to look for a new bundle while Geyser runs; a pack-only change is swapped in without a restart. `0` turns this off |
+| `reconnect-players` | `false` | `true`: Bedrock players online when a new pack arrives are reconnected to the same address so they get it right away (a short loading screen). Otherwise they get it when they rejoin |
+| `reconnect-delay-seconds` | `5` | Time between the chat notice and the reconnect |
+
+Bedrock clients only accept packs when they join, so no setting can change the pack of a player who stays online.
+
+### Version checks
+
+- At startup the plugin warns when Nexo (older than 1.29), ItemsAdder (older than 4.0.0, or a line newer than the
+  tested 4.0.x) or Geyser-Spigot (older than 2.11.0) is not a supported version.
+- The plugin stamps every bundle it delivers with its version (`plugin-version.txt`). The Geyser extension warns
+  when that differs from its own version, for example after updating the plugin but not the extension on a proxy.
+- The extension ignores bundles made by an incompatible converter, and asks to update both together.
 
 ## Commands
 

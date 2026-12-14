@@ -2,6 +2,7 @@ package dev.bedrockbundler.paper;
 
 import dev.bedrockbundler.common.convert.ConversionContext;
 import dev.bedrockbundler.common.java.JavaPack;
+import dev.bedrockbundler.common.version.Requirements;
 import dev.bedrockbundler.paper.deploy.Deployer;
 import dev.bedrockbundler.paper.deploy.FolderDeployer;
 import dev.bedrockbundler.paper.deploy.HttpDeployer;
@@ -29,6 +30,7 @@ public final class BedrockBundlerPlugin extends JavaPlugin {
     private BedrockPlayers bedrockPlayers;
     private ContentSource source;
     private EmotePlayer emotePlayer;
+    private UpdateChecker updateChecker;
 
     @Override
     public void onEnable() {
@@ -47,6 +49,11 @@ public final class BedrockBundlerPlugin extends JavaPlugin {
             saveConfig();
         }
         settings = Settings.load(getConfig());
+        checkDependencies();
+        if (settings.updateCheck()) {
+            updateChecker = new UpdateChecker(this);
+            updateChecker.start();
+        }
 
         Deployer deployer;
         try {
@@ -85,11 +92,28 @@ public final class BedrockBundlerPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (updateChecker != null) {
+            updateChecker.stop();
+        }
         if (furniture != null) {
             furniture.stop();
         }
         if (conversion != null) {
             conversion.shutdown();
+        }
+    }
+
+    /** Warns about installed plugins older than BedrockBundler supports (or newer than tested). */
+    private void checkDependencies() {
+        Map<String, String> installed = new java.util.HashMap<>();
+        for (Requirements.Requirement requirement : Requirements.PLUGINS) {
+            Plugin plugin = getServer().getPluginManager().getPlugin(requirement.plugin());
+            if (plugin != null) {
+                installed.put(requirement.plugin(), plugin.getPluginMeta().getVersion());
+            }
+        }
+        for (String message : Requirements.check(installed)) {
+            getLogger().warning(message);
         }
     }
 
@@ -163,6 +187,11 @@ public final class BedrockBundlerPlugin extends JavaPlugin {
 
             @Override
             public void deploy(Path bundleDirectory) {
+            }
+
+            @Override
+            public boolean reachesGeyser() {
+                return false;
             }
         };
     }
@@ -246,5 +275,10 @@ public final class BedrockBundlerPlugin extends JavaPlugin {
 
     ConversionService conversion() {
         return conversion;
+    }
+
+    /** Null when update checks are off. */
+    UpdateChecker updateChecker() {
+        return updateChecker;
     }
 }

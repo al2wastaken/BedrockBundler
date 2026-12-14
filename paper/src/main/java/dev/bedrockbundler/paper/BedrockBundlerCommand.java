@@ -50,7 +50,12 @@ final class BedrockBundlerCommand implements TabExecutor {
     private void status(CommandSender sender) {
         ConversionService service = plugin.conversion();
         ConversionService.Status status = service.status();
-        sender.sendMessage("[BedrockBundler] Target: " + service.deployer().describe());
+        sender.sendMessage("[BedrockBundler] Version " + plugin.getPluginMeta().getVersion()
+                + ", target: " + service.deployer().describe());
+        UpdateChecker updates = plugin.updateChecker();
+        if (updates != null && updates.update() != null) {
+            sender.sendMessage("[BedrockBundler] " + updates.message(updates.update()));
+        }
         if (status == null) {
             sender.sendMessage("[BedrockBundler] No conversion in this session yet. Run /bedrockbundler reload.");
         } else {
@@ -60,7 +65,9 @@ final class BedrockBundlerCommand implements TabExecutor {
             sender.sendMessage("[BedrockBundler] Bundle hash: " + status.hash().substring(0, 12));
         }
         if (service.restartRequired()) {
-            sender.sendMessage("[BedrockBundler] Geyser is running an older bundle; restart it to apply the new one.");
+            sender.sendMessage("[BedrockBundler] Items or blocks changed since Geyser started; restart Geyser to apply the new bundle.");
+        } else if (service.packOnlyUpdate()) {
+            sender.sendMessage("[BedrockBundler] " + service.packOnlyNote());
         }
     }
 

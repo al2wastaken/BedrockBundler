@@ -10,6 +10,7 @@ BedrockBundler is a beta Paper plugin plus Geyser extension that makes Nexo and 
 ./gradlew build                      # all modules + tests; produces the two jars below
 ./gradlew :common:test               # converter tests
 ./gradlew :cli:test                  # offline Nexo converter tests
+./gradlew :geyser-extension:test     # pack updates without a restart, extension config
 ./gradlew :common:test --tests "dev.bedrockbundler.common.convert.FontConverterTest"
 ./gradlew :common:test --tests "*ConverterTest.legacyCustomModelDataItem"
 ```
@@ -43,6 +44,9 @@ Four Gradle modules (`cli` is the offline converter above). Data flows plugin â†
 3. **`geyser-extension`**
    - On `GeyserPreInitializeEvent` it syncs per `config.properties` (`LOCAL`/`FOLDER`/`HTTP`), copies `bundle/` to `active/` and loads it.
    - It then registers items via the API (`GeyserDefineCustomItemsEvent`), blocks with `registerOverride(javaState, ...)`, and the pack from `active/`.
+   - While Geyser runs, `checkForUpdate` polls every `hot-reload-seconds` (pulling FOLDER/HTTP bundles first; HTTP asks the plugin's `/bedrockbundler/hash` before downloading). A new bundle whose `registryHash` matches the startup bundle (`Bundle.sameRegistry`) changes only the pack: it is copied to `live/<hash>.mcpack` and `SessionLoadResourcePacksEvent` swaps it in for every joining session (unregister the startup pack's UUID, register the new one). Otherwise it logs that a restart is needed. `reconnect-players` transfers online sessions that got an older pack back to their `joinAddress`/`joinPort`. The decisions and file handling live in `PackUpdates` (no running Geyser needed), tested in `PackUpdatesTest` with a fake `SessionLoadResourcePacksEvent`; keep new logic there rather than in the extension class.
+
+Versions: `common/.../version` holds `Versions` (semver-like compare; `0.2.1` > `0.2.1-beta`, which matters because Modrinth lists releases as `x.y.z-beta` while `project.version` is `x.y.z`), `UpdateCheck` (parses Modrinth's `/v2/project/bedrockbundler/version`; paper's `UpdateChecker` calls it every 12 h when `update-check` is on) and `Requirements` (minimum Nexo/ItemsAdder/Geyser-Spigot versions, warned at startup; keep them in step with the README). `ConversionService.deploy()` stamps `bundle/plugin-version.txt` on every delivery and the extension compares it with `description().version()` (`PackUpdates.versionWarning`).
 
 Nexo keeps much of its furniture state out of the entity and sends it with packets only: the displayed item, door open/closed transformation (`FurnitureDoor.isOpen`) and connectable variants (`nexo:connectable` PDC state). `ContentSource.displayItem`/`transformation` rebuild what Java players see; `Converter.modelVariants` registers `<item_model>_<variant>` definitions of furniture items as items of their own. Nexo 1.30's `ConnectableMechanic.getStraight()` etc. return the default key, so `NexoSource` derives the variant name itself. Geyser turns one Bedrock tap into two interactions, so `NexoListener` debounces furniture interactions of Bedrock players.
 
@@ -53,7 +57,7 @@ Furniture is runtime, not conversion: `FurnitureMirror` (paper) spawns a non-per
 ## Invariants that are easy to break
 
 - **Bump `Converter.CONVERTER_VERSION` whenever converter output changes.** It is part of the bundle hash and stored in the bundle. Unchanged hashes skip conversion, and the extension ignores bundles from a different converter version.
-- **Geyser loads custom content only at startup.** Every content change needs conversion then a restart. Never overwrite a pack Geyser is serving: it hashes the file once, which is why the extension serves from `active/`, not `bundle/`.
+- **Geyser registers custom items and blocks only at startup.** A change to them needs conversion then a restart. A change to the pack alone does not: `Bundle.registryHash` (converter version + `ItemSpec`s + `BlockSpec`s) decides which. So anything Geyser reads from the specs must live in `ItemSpec`/`BlockSpec`, never only in the pack, or a hot pack swap would mismatch the registry. Never overwrite a pack Geyser is serving: it hashes the file once, which is why the extension serves from `active/`, and swapped-in packs each get their own file in `live/`. The pack UUID stays the same; the manifest version (from the content hash) is what makes clients download a new pack instead of using their cache.
 - **ItemsAdder's generated pack is protected.** `JavaPack` and `Textures` undo this; keep that in mind before assuming plain paths:
   - real item definitions live in `ia_overlay_*` dirs (overlays for the newest pack format are applied);
   - models reference atlas sprite aliases like `ia:18`, resolved via `atlases/*.json` `single` sources;

@@ -30,9 +30,24 @@ import java.util.zip.ZipOutputStream;
  * </pre>
  */
 public record Bundle(int formatVersion, int converterVersion, String hash, List<ItemSpec> items, List<BlockSpec> blocks,
-                     String registryHash) {
+                     List<dev.bedrockbundler.common.model.ModelSpec> models, String registryHash) {
 
-    public static final int FORMAT_VERSION = 1;
+    public static final int FORMAT_VERSION = 2;
+
+    public Bundle(int formatVersion, int converterVersion, String hash, List<ItemSpec> items, List<BlockSpec> blocks) {
+        this(formatVersion, converterVersion, hash, items, blocks, List.of(), null);
+    }
+
+    public Bundle(int formatVersion, int converterVersion, String hash, List<ItemSpec> items, List<BlockSpec> blocks,
+                  String registryHash) {
+        this(formatVersion, converterVersion, hash, items, blocks, List.of(), registryHash);
+    }
+
+    /** Never null: bundles written before entity models existed have no list. */
+    @Override
+    public List<dev.bedrockbundler.common.model.ModelSpec> models() {
+        return models == null ? List.of() : models;
+    }
     public static final String SPEC_FILE = "bundle.json";
     public static final String PACK_FILE = "BedrockBundler.mcpack";
     public static final String MAPPINGS_FILE = "geyser_mappings.json";
@@ -45,16 +60,24 @@ public record Bundle(int formatVersion, int converterVersion, String hash, List<
     private static final List<String> FILES = List.of(PACK_FILE, MAPPINGS_FILE, BLOCK_MAPPINGS_FILE, PLUGIN_VERSION_FILE,
             SPEC_FILE);
 
-    /**
-     * Hash of what Geyser keeps in its registries: the item and block definitions. Geyser builds those only at startup,
-     * so a new bundle with the same registry hash differs in its resource pack alone and can be served without a
-     * restart. Bundles written before this field existed have none and always need a restart.
-     */
     public static String registryHash(int converterVersion, List<ItemSpec> items, List<BlockSpec> blocks) {
+        return registryHash(converterVersion, items, blocks, List.of());
+    }
+
+    /**
+     * Hash of what Geyser keeps in its registries: the item, block and entity model definitions. Geyser builds those
+     * only at startup, so a new bundle with the same registry hash differs in its resource pack alone and can be served
+     * without a restart. Bundles written before this field existed have none and always need a restart.
+     */
+    public static String registryHash(int converterVersion, List<ItemSpec> items, List<BlockSpec> blocks,
+                                      List<dev.bedrockbundler.common.model.ModelSpec> models) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            digest.update((converterVersion + "|" + Json.GSON.toJson(items) + "|" + Json.GSON.toJson(blocks))
-                    .getBytes(StandardCharsets.UTF_8));
+            String text = converterVersion + "|" + Json.GSON.toJson(items) + "|" + Json.GSON.toJson(blocks);
+            if (models != null && !models.isEmpty()) {
+                text += "|" + Json.GSON.toJson(models);
+            }
+            digest.update(text.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);

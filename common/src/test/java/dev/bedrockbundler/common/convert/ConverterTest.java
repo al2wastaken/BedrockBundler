@@ -304,4 +304,18 @@ class ConverterTest {
         assertFalse(legacy.sameRegistry(bundle));
         assertFalse(bundle.sameRegistry(legacy));
     }
+
+    @Test
+    void registryHashCoversEntityModels() {
+        Bundle bundle = result.bundle();
+        // No models: the same hash as before models existed.
+        assertEquals(Bundle.registryHash(Converter.CONVERTER_VERSION, bundle.items(), bundle.blocks()),
+                Bundle.registryHash(Converter.CONVERTER_VERSION, bundle.items(), bundle.blocks(), List.of()));
+
+        // Geyser registers models at startup too, so a model change needs a restart.
+        var model = new dev.bedrockbundler.common.model.ModelSpec("bedrockbundler:pet", "bedrockbundler:pet",
+                List.of("body"), List.of(), List.of(), 1f, 1f);
+        String withModel = Bundle.registryHash(Converter.CONVERTER_VERSION, bundle.items(), bundle.blocks(), List.of(model));
+        assertNotEquals(bundle.registryHash(), withModel);
+    }
 }

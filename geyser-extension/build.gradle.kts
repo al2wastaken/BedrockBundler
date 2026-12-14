@@ -10,6 +10,8 @@ dependencies {
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.launcher)
+    // Internals, only used by ModelChannel (receives the per-entity model state the plugin sends as plugin messages).
+    compileOnly(libs.geyser.core)
 }
 
 tasks.processResources {
